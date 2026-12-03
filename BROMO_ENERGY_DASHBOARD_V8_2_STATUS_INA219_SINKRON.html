@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solar Panel Monitoring System - V8.2 INA219 Status Sync</title>
+<style>
+:root{
+  --bg:#07131f;--bg2:#0a1b2a;--panel:#0d2131;--panel2:#10293c;--line:#24445d;
+  --text:#f5f8fb;--muted:#9fb1c2;--cyan:#27c4ff;--blue:#2492ff;--green:#2be28a;
+  --orange:#ff822d;--red:#ff4b4b;--yellow:#ffca38;--purple:#965ef3;--shadow:0 14px 36px rgba(0,0,0,.28)
+}
+body.light{
+  --bg:#edf4f9;--bg2:#f8fbfd;--panel:#fff;--panel2:#f2f7fb;--line:#cad8e4;
+  --text:#10283d;--muted:#617589;--shadow:0 14px 36px rgba(30,65,95,.10)
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--text);background:linear-gradient(135deg,var(--bg),var(--bg2));min-height:100vh}
+button,select,input{font:inherit}
+.topbar{height:74px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 22px;position:sticky;top:0;z-index:40;background:rgba(7,19,31,.88);backdrop-filter:blur(12px)}
+body.light .topbar{background:rgba(255,255,255,.88)}
+.brand{display:flex;gap:13px;align-items:center}.brand .sun{font-size:34px}.brand h1{font-size:21px;margin:0}.brand p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.top-actions{display:flex;align-items:center;gap:10px}.topbox{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:8px 11px}
+.online{color:var(--green);font-weight:800;font-size:13px}.online:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);margin-right:7px;box-shadow:0 0 0 4px rgba(43,226,138,.1)}
+.sub{font-size:10px;color:var(--muted);margin-top:3px}.interval{display:flex;align-items:center;gap:8px}.interval label{font-size:11px;color:var(--muted)}
+select,.toggle-btn,.btn,input{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px 10px}
+.toggle-btn,.btn{cursor:pointer}
+.layout{display:grid;grid-template-columns:184px 1fr;min-height:calc(100vh - 74px)}
+.sidebar{border-right:1px solid var(--line);padding:10px 8px;background:linear-gradient(180deg,rgba(15,37,55,.95),rgba(8,25,40,.95));position:relative}
+body.light .sidebar{background:linear-gradient(180deg,#f8fbfd,#e9f2f7)}
+.nav{display:grid;gap:9px}.nav button{border:0;background:transparent;color:var(--text);padding:14px 12px;text-align:left;border-radius:9px;cursor:pointer}
+.nav button.active{background:linear-gradient(135deg,#1e91ff,#1477e5);box-shadow:0 10px 20px rgba(36,146,255,.25)}
+.sidebar-note{position:absolute;bottom:18px;left:14px;right:14px;border:1px solid var(--line);background:rgba(255,255,255,.03);border-radius:15px;padding:14px;font-size:11px;color:var(--muted)}
+.main{padding:12px 14px 24px;overflow:hidden}.page{display:none}.page.active{display:block}
+.card{background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 92%,black));border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+body.light .card{background:linear-gradient(180deg,#fff,#f7fbfe)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:12px}.kpi{padding:13px 14px;display:flex;align-items:center;gap:12px;min-height:96px}
+.kicon{font-size:31px}.klabel{font-size:12px;color:var(--muted)}.kvalue{font-size:24px;font-weight:800;margin-top:4px}.kgrowth{font-size:10px;color:var(--green);margin-top:4px}
+.compare{display:grid;grid-template-columns:1.12fr 175px 1.12fr;gap:12px}
+.panel-card{overflow:hidden}.panel-card.cool{border-color:#18d28e}.panel-card.hot{border-color:#ff802c}
+.panel-head{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-weight:800}
+.cool .panel-head{background:linear-gradient(90deg,rgba(25,207,141,.24),rgba(25,207,141,.05))}
+.hot .panel-head{background:linear-gradient(90deg,rgba(255,128,44,.25),rgba(255,128,44,.05))}
+.panel-head .meta{display:flex;align-items:center;gap:8px}.pill{font-size:10px;color:var(--green);background:rgba(43,226,138,.12);border-radius:999px;padding:4px 8px}
+.panel-inner{padding:10px}
+.panel-visual-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(190px,.88fr);gap:8px;align-items:stretch}
+.panel-visual-grid.no-temp-side{grid-template-columns:minmax(0,1.12fr) minmax(180px,.88fr);align-items:stretch}
+.panel-left-stack{display:flex;flex-direction:column;gap:6px;min-width:0}
+.panel-left-stack .panel-heatmap-card{width:100%;margin:0;}
+.panel-views{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+.view-title{text-align:center;color:var(--muted);font-size:10px;margin-bottom:6px}
+.pv{height:210px;border:2px solid #8998a6;border-radius:5px;position:relative;overflow:hidden;box-shadow:inset 0 0 0 4px rgba(255,255,255,.05)}
+.front{
+background:
+linear-gradient(90deg,transparent 19%,rgba(255,255,255,.34) 19.5%,transparent 20%,transparent 39%,rgba(255,255,255,.34) 39.5%,transparent 40%,transparent 59%,rgba(255,255,255,.34) 59.5%,transparent 60%,transparent 79%,rgba(255,255,255,.34) 79.5%,transparent 80%),
+linear-gradient(0deg,transparent 24%,rgba(255,255,255,.34) 24.5%,transparent 25%,transparent 49%,rgba(255,255,255,.34) 49.5%,transparent 50%,transparent 74%,rgba(255,255,255,.34) 74.5%,transparent 75%),
+linear-gradient(180deg,#173656,#0c2038)
+}
+.back{
+background:
+linear-gradient(90deg,transparent 24%,rgba(70,88,103,.52) 24.5%,transparent 25%,transparent 49%,rgba(70,88,103,.52) 49.5%,transparent 50%,transparent 74%,rgba(70,88,103,.52) 74.5%,transparent 75%),
+linear-gradient(0deg,transparent 32%,rgba(70,88,103,.52) 32.5%,transparent 33%,transparent 65%,rgba(70,88,103,.52) 65.5%,transparent 66%),
+linear-gradient(180deg,#c2c9cf,#909ca6)
+}
+
+.panel-heatmap-card{display:block;width:100%;box-sizing:border-box;margin:0;border:1px solid var(--line);border-radius:10px;padding:6px;background:rgba(255,255,255,.018)}
+.panel-heatmap-head{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:9px;font-weight:800;margin-bottom:5px}
+.heatmap-live-label{font-size:8px;color:#63eab0;background:rgba(35,205,133,.12);border:1px solid rgba(35,205,133,.28);padding:3px 7px;border-radius:999px;white-space:nowrap}
+.heatmap-surface{height:88px;position:relative;overflow:hidden;border:1px solid rgba(130,150,165,.65);border-radius:7px;background:linear-gradient(180deg,#243b50,#152b40);isolation:isolate}
+.heatmap-surface:before,.heatmap-surface:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2}
+.heatmap-surface:before{background:linear-gradient(90deg,transparent 24.7%,rgba(255,255,255,.24) 25%,transparent 25.3%,transparent 49.7%,rgba(255,255,255,.24) 50%,transparent 50.3%,transparent 74.7%,rgba(255,255,255,.24) 75%,transparent 75.3%)}
+.heatmap-surface:after{background:linear-gradient(0deg,transparent 32.7%,rgba(255,255,255,.2) 33%,transparent 33.3%,transparent 65.7%,rgba(255,255,255,.2) 66%,transparent 66.3%)}
+.heatmap-surface .heatmap-layer{z-index:1;mix-blend-mode:normal;opacity:1}
+.heatmap-surface .heatmap-layer.waiting{background:repeating-linear-gradient(135deg,rgba(130,150,165,.18) 0 9px,rgba(130,150,165,.08) 9px 18px)}
+.heat-pin{position:absolute;z-index:3;transform:translate(-50%,-50%);font-size:9px;font-weight:900;color:#fff;background:rgba(5,17,29,.84);border:1px solid rgba(255,255,255,.85);border-radius:50%;width:25px;height:25px;display:grid;place-items:center;box-shadow:0 1px 7px rgba(0,0,0,.35)}
+.heatmap-legend{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding-top:5px;font-size:7px;color:var(--muted)}
+.heatmap-legend span{display:inline-flex;align-items:center;gap:4px}.heatmap-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+.heatmap-layer{position:absolute;inset:0;z-index:1;pointer-events:none;transition:background-image .35s ease;mix-blend-mode:multiply;opacity:.92}
+.heatmap-caption{position:absolute;left:7px;top:7px;z-index:5;padding:3px 6px;border-radius:5px;background:rgba(5,15,25,.78);color:#fff;font-size:8px;letter-spacing:.2px;pointer-events:none}
+body.light .heatmap-layer{mix-blend-mode:multiply;opacity:.86}
+.heatmap-layer.waiting{background:repeating-linear-gradient(135deg,rgba(120,140,155,.12) 0 8px,rgba(120,140,155,.04) 8px 16px)}
+.heatmap-layer.partial{outline:1px dashed rgba(255,255,255,.25);outline-offset:-4px}
+.sensor{position:absolute;transform:translate(-50%,-50%);z-index:4}.dot{width:17px;height:17px;border:3px solid #fff;border-radius:50%;background:#ff731e;box-shadow:0 0 18px 7px rgba(255,115,30,.7),0 0 38px 18px rgba(255,146,39,.23)}
+.cooldot .dot{background:#ff9b31;box-shadow:0 0 16px 7px rgba(255,155,49,.55),0 0 34px 17px rgba(255,188,72,.18)}
+.sensor-lab{position:absolute;top:19px;left:7px;background:rgba(8,14,20,.88);border:1px solid #ff8230;border-radius:5px;padding:3px 6px;font-size:9px;white-space:nowrap;font-weight:700}
+.sensor-lab.up{top:auto;bottom:19px}.temp-list,.data-box{border:1px solid var(--line);border-radius:9px;overflow:hidden;background:rgba(255,255,255,.02)}
+.temp-list{height:100%;min-height:100%;box-sizing:border-box;display:flex;flex-direction:column;align-self:stretch}
+.temp-list .box-title{flex:0 0 auto}
+.temp-list .temp-row{flex:1 1 0;min-height:34px;align-items:center;box-sizing:border-box}
+.temp-list .temp-row:last-child{border-bottom:0}
+.box-title{padding:8px 9px;font-size:11px;font-weight:800;border-bottom:1px solid var(--line)}.temp-row{display:flex;justify-content:space-between;gap:8px;padding:7px 9px;border-bottom:1px solid rgba(255,255,255,.05);font-size:9px}.temp-row:last-child{border-bottom:0}.temp-row span:first-child{color:var(--muted)}
+.electrical{margin-top:9px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.electric-box{border:1px solid var(--line);border-radius:9px;overflow:hidden}.electric-body{display:grid;grid-template-columns:repeat(3,1fr)}
+.eitem{padding:9px;border-right:1px solid var(--line)}.eitem:last-child{border-right:0}.eitem span{font-size:9px;color:var(--muted);display:block}.eitem b{font-size:15px}
+.center-col{display:flex;flex-direction:column;align-items:center;gap:9px;padding-top:17px}.scale-title{font-size:10px;color:var(--muted)}.scale{width:165px;height:13px;border-radius:999px;background:linear-gradient(90deg,#00b8ff,#2edcbe,#f7ec4b,#ff9d25,#ff2929)}
+.scale-values{width:165px;display:flex;justify-content:space-between;font-size:9px;color:var(--muted)}
+.env{width:100%;padding:13px 8px;text-align:center}.env .big{font-size:25px;font-weight:800;margin:5px 0}.env small{font-size:10px;color:var(--muted)}
+.midrow{display:grid;grid-template-columns:1.1fr .85fr 1.05fr;gap:12px;margin-top:12px}.section-title{font-size:12px;font-weight:800;padding:9px 11px 0}
+.cooling-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:10px}.mini{border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.02);padding:9px}.mini span{font-size:9px;color:var(--muted);display:block}.mini b{font-size:15px}
+.control-wrap{padding:10px}.threshold-line{display:flex;align-items:center;gap:8px;margin-top:8px}.threshold-line input{width:82px}.save{background:var(--green);border:0;color:#032918;font-weight:800}
+.status-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}.state{border:1px solid var(--line);border-radius:9px;padding:10px;font-size:10px}.state.on{border-color:var(--green)}.state.off{border-color:#7b8792}.state b{display:block;margin-top:6px}
+.info{grid-column:1/-1;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:9px;color:var(--muted);line-height:1.45}
+.charts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}.chart-card{padding:9px}.chart-title{font-size:11px;font-weight:800;margin-bottom:7px}canvas{width:100%;height:180px;display:block}
+.history-head,.settings-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.history-head h2,.settings-head h2{margin:0}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}table{width:100%;border-collapse:collapse;min-width:1100px}th,td{padding:10px;border-bottom:1px solid var(--line);font-size:11px;white-space:nowrap;text-align:left}th{color:var(--muted)}
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.settings-card{padding:14px}.form-group{display:grid;gap:6px;margin-bottom:11px}.form-group label{font-size:10px;color:var(--muted)}
+@media(max-width:1300px){.compare{grid-template-columns:1fr}.center-col{order:2}.midrow,.charts{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.panel-visual-grid,.panel-visual-grid.no-temp-side{align-items:stretch}.temp-list{height:auto;min-height:0}.temp-list .temp-row{flex:0 0 auto;min-height:34px}.layout{grid-template-columns:1fr}.sidebar{position:static}.nav{grid-template-columns:repeat(5,minmax(0,1fr))}.nav button{text-align:center}.sidebar-note{display:none}.topbar{height:auto;padding:9px;align-items:flex-start}.top-actions{flex-wrap:wrap;justify-content:flex-end}.brand p{display:none}.kpis{grid-template-columns:1fr 1fr}.panel-visual-grid,.panel-visual-grid.no-temp-side{grid-template-columns:1fr}.panel-views{grid-template-columns:1fr 1fr}.electrical{grid-template-columns:1fr}.settings-grid{grid-template-columns:1fr}}
+
+.sensor-status{display:inline-flex;align-items:center;gap:4px;font-size:8px;font-weight:800;border-radius:999px;padding:3px 6px;margin-left:5px;white-space:nowrap;vertical-align:middle}
+.sensor-status.connected{color:#63f0b2;background:rgba(35,205,133,.13);border:1px solid rgba(35,205,133,.35)}
+.sensor-status.offline{color:#ffd166;background:rgba(255,193,7,.10);border:1px solid rgba(255,193,7,.35)}
+.sensor-status.error{color:#ff8585;background:rgba(255,72,72,.12);border:1px solid rgba(255,72,72,.38)}
+.temp-row{align-items:center;flex-wrap:wrap}
+
+
+.storage-card{padding:13px;margin:0 0 12px}
+.storage-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.storage-grid{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:9px}
+.storage-metric{border:1px solid var(--line);border-radius:9px;padding:10px;background:rgba(255,255,255,.02)}
+.storage-metric span{display:block;color:var(--muted);font-size:9px}.storage-metric b{display:block;font-size:17px;margin-top:5px}
+.storage-track{height:12px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0}
+.storage-fill{height:100%;width:0;background:var(--green);border-radius:99px;transition:width .25s}
+.storage-note{font-size:9px;color:var(--muted);line-height:1.5;margin-top:8px}
+.storage-state{font-size:10px;font-weight:800;border-radius:99px;padding:5px 9px;border:1px solid var(--line)}
+@media(max-width:760px){.panel-visual-grid,.panel-visual-grid.no-temp-side{align-items:stretch}.temp-list{height:auto;min-height:0}.temp-list .temp-row{flex:0 0 auto;min-height:34px}.storage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Light-mode contrast refinement: keep the dark theme unchanged. */
+body.light{
+  --green:#087a4b;
+  --orange:#b94b08;
+  --red:#b42318;
+  --yellow:#8a5a00;
+  --cyan:#006da8;
+  --blue:#155eaa;
+  --purple:#6941c6;
+}
+body.light .topbar{background:rgba(255,255,255,.96)}
+body.light .sidebar{background:linear-gradient(180deg,#ffffff,#eaf1f7)}
+body.light .nav button{color:#243b50}
+body.light .nav button.active{color:#ffffff}
+body.light .online{color:#087a4b}
+body.light .pill{
+  color:#087a4b;
+  background:#e1f5eb;
+  border:1px solid #9bd8b8;
+}
+body.light .cool .panel-head > span:first-child span{
+  color:#087a4b !important;
+}
+body.light .hot .panel-head > span:first-child span{
+  color:#a94408 !important;
+}
+body.light .sensor-status.connected{
+  color:#08623e;
+  background:#e2f5eb;
+  border-color:#8bcda9;
+}
+body.light .sensor-status.offline{
+  color:#805400;
+  background:#fff4d6;
+  border-color:#e5c46b;
+}
+body.light .sensor-status.error{
+  color:#a51d24;
+  background:#fde8e8;
+  border-color:#e6a1a1;
+}
+body.light .temp-row{border-bottom-color:#dce5ed}
+body.light .temp-list,
+body.light .data-box,
+body.light .electric-box,
+body.light .state,
+body.light .mini,
+body.light .storage-metric{
+  background:#ffffff;
+}
+body.light .box-title{background:#f0f5f9}
+body.light .pv{border-color:#75899b}
+body.light .back{
+  background:
+    linear-gradient(90deg,transparent 24%,rgba(48,67,84,.28) 24.5%,transparent 25%,transparent 49%,rgba(48,67,84,.28) 49.5%,transparent 50%,transparent 74%,rgba(48,67,84,.28) 74.5%,transparent 75%),
+    linear-gradient(0deg,transparent 32%,rgba(48,67,84,.28) 32.5%,transparent 33%,transparent 65%,rgba(48,67,84,.28) 65.5%,transparent 66%),
+    linear-gradient(180deg,#dce5ec,#b9c7d2);
+}
+body.light .sensor-lab{
+  color:#ffffff;
+  background:rgba(17,35,52,.96);
+  border-color:#b94b08;
+}
+body.light .state.on{border-color:#168653;background:#f0faf4}
+body.light .state.off{border-color:#aab8c4;background:#f7f9fb}
+body.light .info{background:#f7fafc;color:#40566a}
+body.light .storage-state{background:#f5f8fb}
+body.light .save{background:#087a4b;color:#ffffff}
+body.light select:focus,
+body.light input:focus,
+body.light button:focus-visible{outline:2px solid #2876bd;outline-offset:2px}
+
+
+/* V6.4: fixed sensor row alignment */
+.temp-list .temp-row{
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr) 58px 104px;
+  align-items:center !important;
+  column-gap:8px;
+  min-height:44px;
+  height:44px;
+  box-sizing:border-box;
+  padding:6px 9px;
+  flex:0 0 44px !important;
+  flex-wrap:nowrap !important;
+}
+.temp-list .temp-row > span:first-child{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  line-height:1.2;
+}
+.temp-list .temp-row > b{
+  display:block;
+  min-width:58px;
+  text-align:right;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  line-height:1.2;
+}
+.temp-list .temp-row > .sensor-status{
+  justify-self:end;
+  width:104px;
+  box-sizing:border-box;
+  display:inline-flex;
+  justify-content:center;
+  margin:0;
+  padding:4px 5px;
+  white-space:nowrap;
+  line-height:1.1;
+  font-size:8px;
+}
+@media(max-width:760px){
+  .temp-list .temp-row{
+    grid-template-columns:minmax(0,1fr) 52px 98px;
+    column-gap:5px;
+    min-height:42px;
+    height:42px;
+    flex:0 0 42px !important;
+  }
+  .temp-list .temp-row > b{min-width:52px}
+  .temp-list .temp-row > .sensor-status{width:98px}
+}
+
+
+/* V6.5: responsive electrical cards - prevent clipping on resize */
+.electrical{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+}
+.electrical > .electric-box{min-width:0;width:100%;box-sizing:border-box;}
+.electric-body{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  min-width:0;
+}
+.eitem{
+  min-width:0;
+  box-sizing:border-box;
+  padding:8px 6px;
+  overflow:hidden;
+}
+.eitem > span:first-child{
+  min-width:0;
+  overflow-wrap:anywhere;
+  line-height:1.25;
+}
+.eitem b{
+  display:block;
+  min-width:0;
+  max-width:100%;
+  font-size:clamp(12px,1.1vw,15px);
+  overflow-wrap:anywhere;
+  word-break:break-word;
+  line-height:1.25;
+}
+.eitem .sensor-status{
+  display:inline-flex;
+  max-width:100%;
+  box-sizing:border-box;
+  margin:5px 0 0;
+  padding:3px 5px;
+  font-size:clamp(6px,.62vw,8px);
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.15;
+  text-align:center;
+}
+.electric-box,.electrical .electric-box *{min-width:0;}
+@media(max-width:900px){
+  .electrical{grid-template-columns:minmax(0,1fr);}
+  .electric-body{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .eitem{padding:8px 5px;}
+}
+@media(max-width:420px){
+  .electric-body{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .eitem:last-child{grid-column:1/-1;border-right:0;border-top:1px solid var(--line);}
+  .eitem:nth-child(2){border-right:0;}
+}
+
+
+/* V6.7 thermal-camera gradient treatment */
+.heatmap-surface{
+  background:
+    radial-gradient(ellipse at 50% 50%,rgba(255,190,45,.18),transparent 72%),
+    linear-gradient(180deg,#152d43,#102338);
+  overflow:hidden;
+}
+.heatmap-surface .heatmap-layer{
+  opacity:1 !important;
+  mix-blend-mode:screen !important;
+  filter:blur(6px) saturate(1.55);
+  transform:scale(1.08);
+  transition:background-image .5s ease,filter .5s ease;
+}
+.heatmap-surface .heatmap-layer.waiting{
+  background:
+    radial-gradient(ellipse at 18% 25%,rgba(255,205,65,.78),transparent 55%),
+    radial-gradient(ellipse at 82% 75%,rgba(255,120,30,.68),transparent 58%),
+    linear-gradient(110deg,rgba(255,220,80,.25),rgba(255,105,24,.22));
+  filter:blur(8px) saturate(1.55);
+}
+.heatmap-surface .heat-pin{
+  filter:none;
+  z-index:4;
+}
+
+
+/* V6.9: spatial thermal falloff - warm near probes, cool between/far from probes */
+.heatmap-surface{
+  background:linear-gradient(135deg,#0b3679,#0a2857);
+  overflow:hidden;
+}
+.heatmap-surface .heatmap-layer{
+  opacity:1 !important;
+  mix-blend-mode:normal !important;
+  filter:blur(4px) saturate(1.35) contrast(1.04);
+  transform:scale(1.03);
+  transition:background-image .55s ease,filter .55s ease;
+}
+.heatmap-surface .heatmap-layer.waiting{
+  background:
+    radial-gradient(ellipse 48% 70% at 20% 20%,rgba(255,220,86,.96),rgba(110,205,105,.65) 45%,rgba(28,180,205,.48) 68%,transparent 100%),
+    radial-gradient(ellipse 48% 70% at 80% 20%,rgba(255,220,86,.96),rgba(110,205,105,.65) 45%,rgba(28,180,205,.48) 68%,transparent 100%),
+    radial-gradient(ellipse 48% 70% at 50% 48%,rgba(255,220,86,.96),rgba(110,205,105,.65) 45%,rgba(28,180,205,.48) 68%,transparent 100%),
+    radial-gradient(ellipse 48% 70% at 24% 78%,rgba(255,220,86,.96),rgba(110,205,105,.65) 45%,rgba(28,180,205,.48) 68%,transparent 100%),
+    radial-gradient(ellipse 48% 70% at 76% 78%,rgba(255,220,86,.96),rgba(110,205,105,.65) 45%,rgba(28,180,205,.48) 68%,transparent 100%),
+    linear-gradient(135deg,#0c469e,#073477);
+  filter:blur(5px) saturate(1.35);
+}
+
+
+/* V7.0: detailed thermal-camera contours */
+.heatmap-surface{
+  background:#00194f;
+  isolation:isolate;
+  overflow:hidden;
+}
+.heatmap-surface .heatmap-layer{
+  opacity:1 !important;
+  mix-blend-mode:normal !important;
+  filter:blur(7px) saturate(1.85) contrast(1.12);
+  transform:scale(1.04);
+  transition:background-image .65s ease,filter .65s ease;
+  will-change:filter,background-image;
+}
+.heatmap-surface .heatmap-layer.waiting{
+  background:
+    radial-gradient(ellipse 25% 40% at 20% 20%,#ff2d08 0%,#ffb400 28%,#a8ee00 48%,#00d7a0 66%,#00aee8 82%,transparent 100%),
+    radial-gradient(ellipse 25% 40% at 80% 20%,#ff2d08 0%,#ffb400 28%,#a8ee00 48%,#00d7a0 66%,#00aee8 82%,transparent 100%),
+    radial-gradient(ellipse 28% 44% at 50% 48%,#ff2d08 0%,#ffb400 28%,#a8ee00 48%,#00d7a0 66%,#00aee8 82%,transparent 100%),
+    radial-gradient(ellipse 25% 38% at 24% 78%,#ff2d08 0%,#ffb400 28%,#a8ee00 48%,#00d7a0 66%,#00aee8 82%,transparent 100%),
+    radial-gradient(ellipse 25% 38% at 76% 78%,#ff2d08 0%,#ffb400 28%,#a8ee00 48%,#00d7a0 66%,#00aee8 82%,transparent 100%),
+    #00194f;
+  filter:blur(7px) saturate(1.85) contrast(1.12);
+}
+.heatmap-surface .heat-pin{
+  z-index:5;
+  box-shadow:0 1px 7px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.15);
+}
+
+
+/* V7.1: whole-map temperature response + sensor-specific detailed hotspots */
+.heatmap-surface{
+  background:#00194f;
+  isolation:isolate;
+  overflow:hidden;
+}
+.heatmap-surface .heatmap-layer{
+  opacity:1 !important;
+  mix-blend-mode:normal !important;
+  filter:blur(6px) saturate(1.75) contrast(1.12);
+  transform:scale(1.035);
+  transition:background-image .7s ease,filter .7s ease;
+  will-change:filter,background-image;
+}
+.heatmap-surface .heatmap-layer.waiting{
+  background:
+    radial-gradient(ellipse 26% 42% at 20% 20%,#ffdd55 0%,#7edb54 38%,#00b9d5 68%,transparent 100%),
+    radial-gradient(ellipse 26% 42% at 80% 20%,#ffdd55 0%,#7edb54 38%,#00b9d5 68%,transparent 100%),
+    radial-gradient(ellipse 28% 45% at 50% 48%,#ffdd55 0%,#7edb54 38%,#00b9d5 68%,transparent 100%),
+    radial-gradient(ellipse 26% 40% at 24% 78%,#ffdd55 0%,#7edb54 38%,#00b9d5 68%,transparent 100%),
+    radial-gradient(ellipse 26% 40% at 76% 78%,#ffdd55 0%,#7edb54 38%,#00b9d5 68%,transparent 100%),
+    #00194f;
+  filter:blur(7px) saturate(1.7) contrast(1.1);
+}
+.heatmap-surface .heat-pin{z-index:5;}
+
+
+/* V7.2: keep local sensor hotspots above global temperature field */
+.heatmap-surface .heatmap-layer{
+  mix-blend-mode:normal !important;
+  filter:blur(5px) saturate(1.7) contrast(1.1);
+  transform:scale(1.025);
+  transition:background-image .65s ease,filter .65s ease;
+}
+.heatmap-surface .heatmap-layer.waiting{
+  background:
+    radial-gradient(ellipse 24% 38% at 20% 20%,#ffeb5c 0%,#80dc55 40%,#00b9d5 72%,transparent 100%),
+    radial-gradient(ellipse 24% 38% at 80% 20%,#ffeb5c 0%,#80dc55 40%,#00b9d5 72%,transparent 100%),
+    radial-gradient(ellipse 26% 42% at 50% 48%,#ffeb5c 0%,#80dc55 40%,#00b9d5 72%,transparent 100%),
+    radial-gradient(ellipse 24% 36% at 24% 78%,#ffeb5c 0%,#80dc55 40%,#00b9d5 72%,transparent 100%),
+    radial-gradient(ellipse 24% 36% at 76% 78%,#ffeb5c 0%,#80dc55 40%,#00b9d5 72%,transparent 100%),
+    #00194f;
+}
+
+
+/* V7.3: temperature semantics — cool blue, warm orange, hot yellow */
+.heatmap-surface .heatmap-layer{
+  filter:blur(5px) saturate(1.65) contrast(1.12);
+}
+.heatmap-surface .heatmap-layer.waiting{
+  background:
+    radial-gradient(ellipse 25% 40% at 20% 20%,#0050b5 0%,#00b9cf 42%,#55c96e 68%,transparent 100%),
+    radial-gradient(ellipse 25% 40% at 80% 20%,#0050b5 0%,#00b9cf 42%,#55c96e 68%,transparent 100%),
+    radial-gradient(ellipse 28% 44% at 50% 48%,#0050b5 0%,#00b9cf 42%,#55c96e 68%,transparent 100%),
+    radial-gradient(ellipse 25% 38% at 24% 78%,#0050b5 0%,#00b9cf 42%,#55c96e 68%,transparent 100%),
+    radial-gradient(ellipse 25% 38% at 76% 78%,#0050b5 0%,#00b9cf 42%,#55c96e 68%,transparent 100%),
+    #00194f;
+}
+
+
+/* V8.0: fine 1°C thermal palette tuned for typical 28–40°C panel temperatures */
+.heatmap-surface .heatmap-layer{
+  filter:blur(4.5px) saturate(1.62) contrast(1.08);
+  transition:background-image .55s ease,filter .55s ease;
+}
+.heatmap-legend{gap:6px;}
+
+
+/* V8.1: thermal contour map with 1°C isolines */
+.heatmap-surface{
+  position:relative;
+  overflow:hidden;
+  background:#061b3a;
+}
+.heatmap-surface .heatmap-layer{
+  position:absolute;
+  inset:0;
+  z-index:1;
+  opacity:1 !important;
+  mix-blend-mode:normal !important;
+  filter:none !important;
+  transform:none !important;
+  background:#061b3a;
+  overflow:hidden;
+}
+.heatmap-surface .thermal-contour-canvas{
+  display:block;
+  width:100%;
+  height:100%;
+  image-rendering:auto;
+}
+.heatmap-surface .heat-pin{
+  z-index:5;
+  text-shadow:0 1px 2px rgba(0,0,0,.85);
+}
+
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="sun">☀️</div><div><h1>Solar Panel Monitoring System</h1><p>IoT Based Monitoring and Cooling System</p></div></div>
+  <div class="top-actions">
+    <div class="topbox"><div class="online" id="deviceStatus">OFFLINE</div><div class="sub">Last Update: <span id="lastUpdate">--</span></div></div>
+    <div class="topbox interval"><label>Interval Data</label><select id="intervalSelect"><option value="1">1 Menit</option><option value="5">5 Menit</option><option value="10">10 Menit</option><option value="30">30 Menit</option><option value="60">1 Jam</option></select></div>
+    <button class="toggle-btn" id="themeBtn">☀️ Terang / 🌙 Gelap</button>
+  </div>
+</header>
+<div class="layout">
+<aside class="sidebar">
+  <div class="nav">
+    <button class="active" data-page="dashboard">🏠 Dashboard</button>
+    <button data-page="sensor-status">🔌 Status Sensor</button>
+    <button data-page="storage-monitor">💾 Storage Monitor</button>
+    <button data-page="history">📈 History</button>
+    <button data-page="settings">⚙️ Pengaturan</button>
+  </div>
+  <div class="sidebar-note">🌱 <b>Clean Energy</b><br>Brighter Tomorrow<br><br>Dual PV IoT monitoring</div>
+</aside>
+
+<main class="main">
+<section id="dashboard" class="page active">
+
+  <div class="kpis">
+    <div class="card kpi"><div class="kicon">☀️</div><div><div class="klabel">Intensitas Cahaya (BH1750)</div><div class="kvalue" id="lux">—</div><div class="kgrowth">Menunggu telemetry</div></div></div>
+    <div class="card kpi"><div class="kicon">🌞</div><div><div class="klabel">Irradiance (Estimasi)</div><div class="kvalue" id="irradiance">—</div><div class="kgrowth">Perkiraan dari BH1750</div></div></div>
+    <div class="card kpi"><div class="kicon">🌡️</div><div><div class="klabel">Suhu Lingkungan</div><div class="kvalue" id="ambient">—</div><div class="kgrowth">Menunggu telemetry</div></div></div>
+    <div class="card kpi"><div class="kicon">🚰</div><div><div class="klabel">Flow Rate (Cooling System)</div><div class="kvalue" id="flow">—</div><div class="kgrowth">Menunggu telemetry</div></div></div>
+    <div class="card kpi"><div class="kicon">⚡</div><div><div class="klabel">Konsumsi Sistem (INA219 Baterai)</div><div class="kvalue" id="sysP">—</div><div class="kgrowth">Menunggu telemetry</div></div></div>
+    <div class="card kpi"><div class="kicon">🔋</div><div><div class="klabel">Tegangan Baterai</div><div class="kvalue" id="batV">—</div><div class="kgrowth">Arus <span id="batI">—</span></div></div></div>
+    <div class="card kpi"><div class="kicon">🔋</div><div><div class="klabel">Energi Terpakai (INA219 Baterai)</div><div class="kvalue" id="batWh">—</div><div class="kgrowth">Akumulasi sejak dashboard aktif</div></div></div>
+  </div>
+
+
+
+  <div class="compare">
+    <div class="card panel-card cool">
+      <div class="panel-head"><span>🌀 Panel 2 <span style="color:#79f1c6;font-weight:600">(Dengan Pendingin)</span></span><div class="meta"><span class="pill device-panel-status">● OFFLINE</span><span>50 Wp</span></div></div>
+      <div class="panel-inner">
+        <div class="panel-visual-grid">
+          <div class="panel-left-stack"><div class="panel-views">
+          <div>
+            <div class="view-title">Tampak Depan (Permukaan)</div>
+            <div class="pv front">
+              <div class="sensor cooldot" style="left:50%;top:52%"><div class="dot"></div><div class="sensor-lab">S1<br><span id="p2front">—</span></div></div>
+            </div>
+          </div>
+          <div>
+            <div class="view-title">Tampak Belakang</div>
+            <div class="pv back">
+              <div class="sensor cooldot" style="left:20%;top:20%"><div class="dot"></div><div class="sensor-lab up">S2<br><span id="p2b1">—</span></div></div>
+              <div class="sensor cooldot" style="left:80%;top:20%"><div class="dot"></div><div class="sensor-lab up">S3<br><span id="p2b2">—</span></div></div>
+              <div class="sensor cooldot" style="left:50%;top:48%"><div class="dot"></div><div class="sensor-lab">S4<br><span id="p2b3">—</span></div></div>
+              <div class="sensor cooldot" style="left:24%;top:78%"><div class="dot"></div><div class="sensor-lab">S5<br><span id="p2b4">—</span></div></div>
+              <div class="sensor cooldot" style="left:76%;top:78%"><div class="dot"></div><div class="sensor-lab">S6<br><span id="p2b5">—</span></div></div>
+            </div>
+          </div>
+          
+          </div>
+<div class="panel-heatmap-card">
+          <div class="panel-heatmap-head"><span>🌡️ Sebaran Suhu Belakang Panel 2 <small style="font-weight:500;color:var(--muted)">· thermal contour · interval kontur 1°C</small></span><span class="heatmap-live-label">LIVE · S2–S6</span></div>
+          <div class="heatmap-surface" id="heatmapSurfaceP2"><div class="heatmap-layer waiting" id="heatmapP2"></div>
+            <span class="heat-pin" style="left:20%;top:20%">S2</span><span class="heat-pin" style="left:80%;top:20%">S3</span><span class="heat-pin" style="left:50%;top:48%">S4</span><span class="heat-pin" style="left:24%;top:78%">S5</span><span class="heat-pin" style="left:76%;top:78%">S6</span>
+          </div>
+          <div class="heatmap-legend"><span><i style="background:#ffda52"></i>Rendah</span><span><i style="background:#ff972b"></i>Hangat</span><span><i style="background:#5bca74"></i>Sedang</span><span><i style="background:#2cbecb"></i>Sejuk</span><span><i style="background:#ff702a"></i>Panas</span><span><i style="background:#be1830"></i>Sangat Panas</span></div>
+        </div>
+</div>
+          <div class="temp-list">
+            <div class="box-title">🌡️ Data Suhu Panel 2 (DS18B20)</div>
+            <div class="temp-row"><span>S1 - Permukaan</span><b id="t2s1">—</b> <span class="sensor-status offline" id="status_t2s1">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S2 - Belakang KA</span><b id="t2s2">—</b> <span class="sensor-status offline" id="status_t2s2">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S3 - Belakang KN</span><b id="t2s3">—</b> <span class="sensor-status offline" id="status_t2s3">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S4 - Belakang T</span><b id="t2s4">—</b> <span class="sensor-status offline" id="status_t2s4">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S5 - Belakang KB</span><b id="t2s5">—</b> <span class="sensor-status offline" id="status_t2s5">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S6 - Belakang KNB</span><b id="t2s6">—</b> <span class="sensor-status offline" id="status_t2s6">● TIDAK TERHUBUNG</span></div>
+          </div>
+        </div>
+        
+        
+        
+        <div class="electrical">
+          <div class="electric-box">
+            <div class="box-title">Data Listrik Panel 2 (INA219)</div>
+            <div class="electric-body">
+              <div class="eitem"><span>⚡ Tegangan</span><b id="p2v">—</b> <span class="sensor-status offline" id="status_p2v">● TIDAK TERHUBUNG</span></div>
+              <div class="eitem"><span>🔀 Arus</span><b id="p2i">—</b> <span class="sensor-status offline" id="status_p2i">● TIDAK TERHUBUNG</span></div>
+              <div class="eitem"><span>⚡ Daya</span><b id="p2p">—</b></div>
+            </div>
+          </div>
+          <div class="data-box">
+            <div class="box-title">Ringkasan Suhu Panel 2</div>
+            <div class="electric-body">
+              <div class="eitem"><span>Permukaan</span><b id="sumP2Front">—</b></div>
+              <div class="eitem"><span>Belakang Avg</span><b id="sumP2Back">—</b></div>
+              <div class="eitem"><span>Maksimum</span><b id="sumP2Max">—</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="center-col">
+      <div class="scale-title">Sebaran Suhu Belakang Panel (°C)</div><div class="scale"></div><div class="scale-values"><span>Biru · Dingin</span><span>Hijau</span><span>Kuning</span><span>Merah · Panas</span></div><div class="scale-values"><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span></div>
+      <div class="card env"><div style="font-size:11px">Sensor Lingkungan<br>(BH1750)</div><div style="font-size:33px;margin:7px 0">☀️</div><div class="big" id="luxCenter">—</div><small>Intensitas cahaya</small><div style="font-size:11px;margin-top:10px;color:var(--muted)">Irradiance estimasi</div><div class="big" id="irradianceCenter" style="font-size:24px">—</div><small>Terletak di antara Panel 1 dan Panel 2</small></div>
+    </div>
+
+    <div class="card panel-card hot">
+      <div class="panel-head"><span>☀️ Panel 1 <span style="color:#ffb37e;font-weight:600">(Tanpa Pendingin)</span></span><div class="meta"><span class="pill device-panel-status">● OFFLINE</span><span>50 Wp</span></div></div>
+      <div class="panel-inner">
+        <div class="panel-visual-grid no-temp-side">
+          <div class="panel-left-stack"><div class="panel-views">
+          <div>
+            <div class="view-title">Tampak Depan (Permukaan)</div>
+            <div class="pv front"><div class="sensor" style="left:50%;top:52%"><div class="dot"></div><div class="sensor-lab">S1<br><span id="p1front">—</span></div></div></div>
+          </div>
+          <div>
+            <div class="view-title">Tampak Belakang</div>
+            <div class="pv back">
+              <div class="sensor" style="left:20%;top:20%"><div class="dot"></div><div class="sensor-lab up">S2<br><span id="p1b1">—</span></div></div>
+              <div class="sensor" style="left:80%;top:20%"><div class="dot"></div><div class="sensor-lab up">S3<br><span id="p1b2">—</span></div></div>
+              <div class="sensor" style="left:50%;top:48%"><div class="dot"></div><div class="sensor-lab">S4<br><span id="p1b3">—</span></div></div>
+              <div class="sensor" style="left:24%;top:78%"><div class="dot"></div><div class="sensor-lab">S5<br><span id="p1b4">—</span></div></div>
+              <div class="sensor" style="left:76%;top:78%"><div class="dot"></div><div class="sensor-lab">S6<br><span id="p1b5">—</span></div></div>
+            </div>
+          </div>
+          
+          </div>
+<div class="panel-heatmap-card">
+          <div class="panel-heatmap-head"><span>🌡️ Sebaran Suhu Belakang Panel 1 <small style="font-weight:500;color:var(--muted)">· thermal contour · interval kontur 1°C</small></span><span class="heatmap-live-label">LIVE · S2–S6</span></div>
+          <div class="heatmap-surface" id="heatmapSurfaceP1"><div class="heatmap-layer waiting" id="heatmapP1"></div>
+            <span class="heat-pin" style="left:20%;top:20%">S2</span><span class="heat-pin" style="left:80%;top:20%">S3</span><span class="heat-pin" style="left:50%;top:48%">S4</span><span class="heat-pin" style="left:24%;top:78%">S5</span><span class="heat-pin" style="left:76%;top:78%">S6</span>
+          </div>
+          <div class="heatmap-legend"><span><i style="background:#ffda52"></i>Rendah</span><span><i style="background:#ff972b"></i>Hangat</span><span><i style="background:#5bca74"></i>Sedang</span><span><i style="background:#2cbecb"></i>Sejuk</span><span><i style="background:#ff702a"></i>Panas</span><span><i style="background:#be1830"></i>Sangat Panas</span></div>
+        </div>
+</div>
+          <div class="temp-list">
+            <div class="box-title">🌡️ Data Suhu Panel 1 (DS18B20)</div>
+            <div class="temp-row"><span>S1 - Permukaan</span><b id="t1s1">—</b> <span class="sensor-status offline" id="status_t1s1">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S2 - Belakang KA</span><b id="t1s2">—</b> <span class="sensor-status offline" id="status_t1s2">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S3 - Belakang KN</span><b id="t1s3">—</b> <span class="sensor-status offline" id="status_t1s3">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S4 - Belakang T</span><b id="t1s4">—</b> <span class="sensor-status offline" id="status_t1s4">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S5 - Belakang KB</span><b id="t1s5">—</b> <span class="sensor-status offline" id="status_t1s5">● TIDAK TERHUBUNG</span></div>
+            <div class="temp-row"><span>S6 - Belakang KNB</span><b id="t1s6">—</b> <span class="sensor-status offline" id="status_t1s6">● TIDAK TERHUBUNG</span></div>
+          </div>
+        </div>
+        
+        
+        
+        <div class="electrical">
+          <div class="electric-box">
+            <div class="box-title">Data Listrik Panel 1 (INA219)</div>
+            <div class="electric-body">
+              <div class="eitem"><span>⚡ Tegangan</span><b id="p1v">—</b> <span class="sensor-status offline" id="status_p1v">● TIDAK TERHUBUNG</span></div>
+              <div class="eitem"><span>🔀 Arus</span><b id="p1i">—</b> <span class="sensor-status offline" id="status_p1i">● TIDAK TERHUBUNG</span></div>
+              <div class="eitem"><span>⚡ Daya</span><b id="p1p">—</b></div>
+            </div>
+          </div>
+          <div class="data-box">
+            <div class="box-title">Ringkasan Suhu Panel 1</div>
+            <div class="electric-body">
+              <div class="eitem"><span>Permukaan</span><b id="sumP1Front">—</b></div>
+              <div class="eitem"><span>Belakang Avg</span><b id="sumP1Back">—</b></div>
+              <div class="eitem"><span>Maksimum</span><b id="sumP1Max">—</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="midrow">
+    <div class="card">
+      <div class="section-title">🚰 Sistem Pendingin (Panel 2)</div>
+      <div class="cooling-grid">
+        <div class="mini"><span>Suhu Inlet (MAX6675)</span><b id="tin">—</b> <span class="sensor-status offline" id="status_tin">● TIDAK TERHUBUNG</span></div>
+        <div class="mini"><span>Suhu Outlet (MAX6675)</span><b id="tout">—</b> <span class="sensor-status offline" id="status_tout">● TIDAK TERHUBUNG</span></div>
+        <div class="mini"><span>ΔT</span><b id="dt">—</b></div>
+        <div class="mini"><span>Flow Rate</span><b id="flow2">—</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">⚙️ Pengaturan Sistem Pendingin</div>
+      <div class="control-wrap">
+        <div style="font-size:10px;color:var(--muted)">Batas Suhu Aktivasi Pompa</div>
+        <div class="threshold-line"><input id="pumpThresholdInput" type="number" value="38"><span>°C</span><button class="btn save" id="quickSave">Simpan</button></div>
+        <div style="margin-top:8px;font-size:10px">Status: <b id="pumpStatus" style="color:var(--green)">● MENYALA</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">Status Sistem</div>
+      <div class="status-grid">
+        <div class="state on"><span>🟢 Suhu ≥ <span id="thresholdText">38</span> °C</span><b>Pompa MENYALA</b></div>
+        <div class="state off"><span>🔴 Suhu &lt; <span id="thresholdText2">38</span> °C</span><b>Pompa MATI</b></div>
+        <div class="info">ℹ Pompa otomatis menyala jika salah satu dari 12 sensor suhu panel membaca sama dengan atau lebih tinggi dari setpoint. Pompa mati jika seluruh sensor valid membaca di bawah setpoint.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="card chart-card"><div class="chart-title">Perbandingan Daya Output</div><canvas id="powerChart"></canvas></div>
+    <div class="card chart-card"><div class="chart-title">Perbandingan Suhu Permukaan Panel</div><canvas id="surfaceChart"></canvas></div>
+    <div class="card chart-card"><div class="chart-title">Suhu Kolektor Pendingin (Panel 2)</div><canvas id="collectorChart"></canvas></div>
+  </div>
+</section>
+
+<section id="sensor-status" class="page">
+  <div class="settings-head"><div><h2>🔌 Status Koneksi Sensor</h2><div class="sub">Pemeriksaan koneksi seluruh sensor dan modul yang dilaporkan oleh Pico.</div></div></div>
+  <div class="card" style="margin:0 0 12px;padding:14px">
+    <div class="box-title" style="font-size:13px">Monitoring Kesehatan Perangkat</div>
+    <div style="font-size:11px;color:var(--muted);margin:6px 0 12px">Status akan diperbarui berdasarkan data koneksi sensor. Data akan tampil setelah telemetry asli diterima dari perangkat.</div>
+    <div id="sensorHealthGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div>
+  </div>
+</section>
+
+
+<section id="storage-monitor" class="page">
+  <div class="settings-head"><div><h2>💾 Storage Monitor</h2><div class="sub">Pemantauan SPIFFS lokal pada gateway Seeed XIAO ESP32-S3 dan status sinkronisasi data ke Supabase.</div></div></div>
+  <div class="storage-card-wrap">
+  <section class="card storage-card" aria-label="Penyimpanan SPIFFS lokal ESP32-S3">
+    <div class="storage-head">
+      <div><div class="box-title" style="padding:0;border:0;font-size:13px">💾 Storage Monitor — SPIFFS ESP32-S3 Gateway</div>
+      <div class="storage-note">Memantau flash SPIFFS pada ESP32-S3 untuk antrean data offline. Data ini bukan kapasitas penyimpanan Supabase.</div></div>
+      <span id="gatewayStorageState" class="storage-state">MENUNGGU DATA ESP32-S3</span>
+    </div>
+    <div class="storage-grid">
+      <div class="storage-metric"><span>Kapasitas dialokasikan</span><b id="gatewayFlashCapacity">--</b></div>
+      <div class="storage-metric"><span>Terpakai</span><b id="gatewayFlashUsed">--</b></div>
+      <div class="storage-metric"><span>Ruang tersedia</span><b id="gatewayFlashFree">--</b></div>
+      <div class="storage-metric"><span>Penggunaan flash</span><b id="gatewayFlashPercent">--</b></div>
+      <div class="storage-metric"><span>Antrean belum backup</span><b id="gatewayPendingCount">-- paket</b></div>
+      <div class="storage-metric"><span>Sudah tersinkron</span><b id="gatewaySyncedCount">-- paket</b></div>
+      <div class="storage-metric"><span>Gagal sinkronisasi (sesi)</span><b id="gatewayFailedCount">-- paket</b></div>
+<div class="storage-metric"><span>Backup terkonfirmasi</span><b id="gatewayConfirmedCount">-- paket</b></div>
+      <div class="storage-metric"><span>Status filesystem</span><b id="gatewayFilesystemStatus">--</b></div>
+      <div class="storage-metric"><span>Backup terakhir</span><b id="gatewayLastSync">--</b></div>
+      <div class="storage-metric"><span>Catatan terakhir</span><b id="gatewayStorageUpdated">--</b></div>
+    </div>
+    <div class="storage-track"><div id="gatewayFlashBar" class="storage-fill"></div></div>
+    <div class="storage-thresholds" aria-label="Ambang batas penggunaan SPIFFS" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:9px 0 7px">
+      <div style="border-left:3px solid var(--yellow);padding:5px 7px;background:rgba(255,196,0,.07);border-radius:5px"><b style="display:block;font-size:11px">80%</b><span style="font-size:9px;color:var(--muted)">WARNING</span></div>
+      <div style="border-left:3px solid var(--orange);padding:5px 7px;background:rgba(255,140,0,.07);border-radius:5px"><b style="display:block;font-size:11px">90%</b><span style="font-size:9px;color:var(--muted)">CLEANUP .sent</span></div>
+      <div style="border-left:3px solid var(--red);padding:5px 7px;background:rgba(255,70,70,.07);border-radius:5px"><b style="display:block;font-size:11px">95%</b><span style="font-size:9px;color:var(--muted)">CRITICAL</span></div>
+      <div style="border-left:3px solid var(--red);padding:5px 7px;background:rgba(255,70,70,.12);border-radius:5px"><b style="display:block;font-size:11px">100%</b><span style="font-size:9px;color:var(--muted)">FULL</span></div>
+    </div>
+    <div class="storage-note" style="margin-bottom:7px">80%: peringatan kapasitas · 90%: hapus backup <code>.sent</code> yang sudah terkonfirmasi saja · 95%: kondisi kritis · 100%: SPIFFS penuh. Data antrean <code>.json</code> yang belum mendapat ACK tidak dihapus.</div>
+    <div class="storage-note" id="gatewayStorageMessage">Menunggu metadata storage dari ESP32-S3. Nilai akan muncul setelah firmware gateway mengirim kapasitas SPIFFS, jumlah antrean, dan statistik sinkronisasi.</div>
+  </section>
+  </div>
+</section>
+<section id="history" class="page">
+  <div class="history-head"><div><h2>History Data</h2><div class="sub">Riwayat pengukuran sesuai interval pilihan.</div></div><button class="btn" id="csvBtn">⬇ Export CSV</button></div>
+  <div class="card chart-card" style="margin-bottom:12px"><div class="chart-title">Trend History</div><canvas id="historyChart" style="height:280px"></canvas></div>
+  <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Lux</th><th>P1 Front</th><th>P1 Back</th><th>P1 V</th><th>P1 A</th><th>P1 W</th><th>P2 Front</th><th>P2 Avg Back</th><th>P2 V</th><th>P2 A</th><th>P2 W</th><th>Flow</th><th>Tin</th><th>Tout</th><th>System W</th></tr></thead><tbody id="historyBody"></tbody></table></div>
+</section>
+
+<section id="settings" class="page">
+  <div class="settings-head"><div><h2>Pengaturan</h2><div class="sub">Konfigurasi dashboard dan kontrol pendingin.</div></div><button class="btn" id="saveBtn">💾 Simpan</button></div>
+
+  <div class="card settings-card" style="margin-bottom:12px;grid-column:1/-1" id="remoteAuthCard">
+    <div class="box-title">🔐 Login Kontrol Remote</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <input id="remoteEmail" type="email" placeholder="Email akun Supabase" style="min-width:220px">
+      <input id="remotePassword" type="password" placeholder="Password" style="min-width:180px">
+      <button class="btn save" id="remoteLogin">Login</button><button class="btn" id="remoteLogout" style="display:none">Logout</button>
+    </div><div id="remoteAuthStatus" style="font-size:11px;margin-top:8px;color:var(--muted)">Login diperlukan untuk mengirim perintah ke Pico.</div>
+    <div id="remoteCommandStatus" style="font-size:11px;margin-top:5px;color:var(--muted)">Status command: belum ada.</div>
+  </div>
+  <div class="settings-grid">
+    <div class="card settings-card"><div class="box-title">Interval Data</div><div class="form-group"><label>Interval pencatatan</label><select id="settingsInterval"><option value="1">1 Menit</option><option value="5">5 Menit</option><option value="10">10 Menit</option><option value="30">30 Menit</option><option value="60">1 Jam</option></select></div></div>
+    <div class="card settings-card"><div class="box-title">Kontrol Pendingin</div><div class="form-group"><label>Batas suhu aktivasi pompa (°C)</label><input id="settingsThreshold" type="number" value="38"></div><div class="form-group"><label>Mode</label><select><option>Otomatis</option><option>Manual</option></select></div></div>
+    <div class="card settings-card"><div class="box-title">Alarm</div><div class="form-group"><label>Suhu tinggi Panel 1</label><input type="number" value="60"></div><div class="form-group"><label>Suhu tinggi Panel 2</label><input type="number" value="55"></div></div>
+    <div class="card settings-card"><div class="box-title">Koneksi IoT</div><div class="form-group"><label>Protokol</label><select><option>MQTT</option><option>Firebase Realtime Database</option><option>REST API</option><option>WebSocket</option></select></div><div class="form-group"><label>Endpoint</label><input placeholder="Broker / API endpoint"></div></div>
+  </div>
+</section>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $=id=>document.getElementById(id);
+document.querySelectorAll('.nav button').forEach(btn=>btn.onclick=()=>{
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$(btn.dataset.page).classList.add('active');drawAll();
+});
+$('themeBtn').onclick=()=>{document.body.classList.toggle('light');drawAll();};
+
+// Supabase: browser uses the publishable/anon key with the public SELECT policy.
+const SUPABASE_URL='https://tlfxjwscnfcwhimbiuqi.supabase.co';
+const SUPABASE_KEY='sb_publishable_XKVgi81fZIZPxBM_mHfSQw_xJj-8nS6';
+const DEVICE_ID='BE-SOLAR-001';
+const AUTH_STORAGE='bromoRemoteAuthV1';
+let remoteSession=null, remoteStatusTimer=null;
+function loadRemoteSession(){try{remoteSession=JSON.parse(localStorage.getItem(AUTH_STORAGE)||'null');if(!remoteSession?.access_token||!remoteSession?.refresh_token)remoteSession=null;}catch{remoteSession=null;}updateRemoteAuthUI();}
+function updateRemoteAuthUI(){const active=!!remoteSession?.access_token;txt('remoteAuthStatus',active?'Login aktif. Kontrol remote tersedia.':'Login diperlukan untuk mengirim perintah ke Pico.');$('remoteLogout').style.display=active?'inline-block':'none';$('remoteLogin').style.display=active?'none':'inline-block';}
+async function remoteLogin(){
+ const email=$('remoteEmail').value.trim(),password=$('remotePassword').value;
+ if(!email||!password){txt('remoteAuthStatus','Masukkan email dan password.');return;}
+ txt('remoteAuthStatus','Menghubungkan ke Supabase Auth…');
+ try{
+  const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{
+   method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},
+   body:JSON.stringify({email,password})
+  });
+  const raw=await r.text();let d={};try{d=raw?JSON.parse(raw):{};}catch{}
+  if(!r.ok){
+   const detail=d.msg||d.message||d.error_description||d.error||raw||`HTTP ${r.status}`;
+   throw new Error(`${detail} (HTTP ${r.status})`);
+  }
+  if(!d.access_token||!d.refresh_token)throw new Error('Respons login tidak berisi token sesi.');
+  remoteSession={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Date.now()+Number(d.expires_in||3600)*1000,user:d.user};
+  localStorage.setItem(AUTH_STORAGE,JSON.stringify(remoteSession));
+  $('remotePassword').value='';updateRemoteAuthUI();txt('remoteAuthStatus','Login berhasil. Kontrol remote tersedia.');
+ }catch(e){
+  let message=e.message||'Kesalahan tidak diketahui';
+  if(message.includes('Invalid login credentials'))message='Email/password salah atau akun belum terdaftar di Supabase Authentication.';
+  else if(message.includes('Failed to fetch'))message='Tidak dapat menghubungi Supabase. Periksa koneksi internet, URL/key project, dan jalankan dashboard melalui GitHub Pages/localhost (bukan file lokal).';
+  txt('remoteAuthStatus','Login gagal: '+message);
+ }
+}
+function remoteLogout(){remoteSession=null;localStorage.removeItem(AUTH_STORAGE);if(remoteStatusTimer)clearInterval(remoteStatusTimer);updateRemoteAuthUI();txt('remoteCommandStatus','Status command: belum ada.');}
+async function ensureFreshToken(){if(!remoteSession?.access_token)throw new Error('Login diperlukan');if(Date.now()<Number(remoteSession.expires_at||0)-60000)return remoteSession.access_token;if(!remoteSession.refresh_token)throw new Error('Sesi habis, login kembali');const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{method:'POST',headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:remoteSession.refresh_token})});const d=await r.json();if(!r.ok)throw new Error('Refresh sesi gagal; login kembali');remoteSession={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:Date.now()+Number(d.expires_in||3600)*1000,user:d.user||remoteSession.user};localStorage.setItem(AUTH_STORAGE,JSON.stringify(remoteSession));return remoteSession.access_token;}
+function updateThresholdDisplay(value){
+ const n=Number(value);if(!Number.isFinite(n)||n<20||n>80)return false;
+ pumpThreshold=n;
+ ['pumpThresholdInput','settingsThreshold'].forEach(id=>{if($(id))$(id).value=String(n);});
+ txt('thresholdText',n);txt('thresholdText2',n);
+ return true;
+}
+function persistAppliedThreshold(value){
+ const n=Number(value);if(!Number.isFinite(n)||n<20||n>80)return false;
+ localStorage.setItem('pumpThresholdV5',String(n));
+ updateThresholdDisplay(n);
+ return true;
+}
+async function sendRemoteThreshold(value){const threshold=Number(value);if(!Number.isFinite(threshold)||threshold<20||threshold>80){alert('Batas suhu remote harus 20–80 °C.');return false;}if(!remoteSession?.access_token){alert('Login terlebih dahulu pada menu Pengaturan.');return false;}try{const token=await ensureFreshToken();const r=await fetch(`${SUPABASE_URL}/functions/v1/set-cooling-threshold`,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({device_id:DEVICE_ID,threshold_c:threshold})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Command gagal');if(d.command_id){localStorage.setItem('bromoLastThresholdCommandId',String(d.command_id));localStorage.setItem('bromoLastThresholdRequested',String(threshold));}txt('remoteCommandStatus',`Command #${d.command_id}: ${d.status} — diminta ${d.requested_threshold_c??threshold} °C. Menunggu ACK Pico…`);pollRemoteCommandStatus(d.command_id,threshold);return true;}catch(e){txt('remoteCommandStatus','Gagal mengirim: '+e.message);const savedRaw=localStorage.getItem('pumpThresholdV5'),saved=Number(savedRaw);if(savedRaw!==null&&Number.isFinite(saved))updateThresholdDisplay(saved);return false;}}
+async function pollRemoteCommandStatus(id,requestedThreshold){
+ if(remoteStatusTimer)clearInterval(remoteStatusTimer);
+ let tries=0,finished=false;
+ const poll=async()=>{
+  if(finished)return;
+  tries++;
+  try{
+   const token=await ensureFreshToken();
+   const r=await fetch(`${SUPABASE_URL}/functions/v1/command-status?command_id=${id}`,{headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${token}`}});
+   const d=await r.json();
+   if(r.ok&&d.command){
+    const c=d.command,status=String(c.status||'').toUpperCase(),response=c.response_payload||{};
+    const applied=response.applied_threshold_c??c.applied_threshold_c;
+    txt('remoteCommandStatus',`Command #${id}: ${status}${applied!=null?' — diterapkan '+applied+' °C':''}${response.reason?' — '+response.reason:''}`);
+    if(status==='APPLIED'){
+     const confirmed=applied!=null?Number(applied):Number(c.requested_threshold_c??requestedThreshold);
+     if(persistAppliedThreshold(confirmed)){localStorage.setItem('bromoLastThresholdCommandId',String(id));localStorage.setItem('bromoLastAppliedThreshold',String(confirmed));txt('remoteCommandStatus',`Command #${id}: APPLIED — threshold ${confirmed} °C tersinkron dari Supabase.`);}
+     finished=true;
+    }else if(['REJECTED','EXPIRED'].includes(status)){
+     const savedRaw=localStorage.getItem('pumpThresholdV5'),saved=Number(savedRaw);
+     if(savedRaw!==null&&Number.isFinite(saved))updateThresholdDisplay(saved);
+     else updateThresholdDisplay(38);
+     finished=true;
+    }
+   }
+  }catch(e){console.warn('[Command status] polling failed:',e);}
+  if(tries>=30&&!finished){
+   txt('remoteCommandStatus',`Command #${id}: belum ada ACK setelah 90 detik. Threshold belum disimpan sebagai konfigurasi terkonfirmasi.`);
+   finished=true;
+  }
+  if(finished&&remoteStatusTimer){clearInterval(remoteStatusTimer);remoteStatusTimer=null;}
+ };
+ await poll();
+ if(!finished)remoteStatusTimer=setInterval(poll,3000);
+}
+async function restoreLastAppliedThreshold(){
+ if(!remoteSession?.access_token)return;
+ try{
+  const token=await ensureFreshToken();
+  // Source of truth: newest APPLIED SET_THRESHOLD row for this device.
+  // Filter APPLIED BEFORE ordering, so newer PENDING rows are ignored.
+  const query=`${SUPABASE_URL}/rest/v1/device_commands?select=*&device_id=eq.${encodeURIComponent(DEVICE_ID)}&command_type=eq.SET_THRESHOLD&status=eq.APPLIED&order=created_at.desc&limit=1`;
+  const r=await fetch(query,{headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${token}`},cache:'no-store'});
+  const rows=await r.json();
+  if(!r.ok)throw new Error(rows?.message||rows?.error||`HTTP ${r.status} saat membaca device_commands`);
+  if(!Array.isArray(rows))throw new Error('Respons device_commands bukan array');
+  if(!rows.length){
+   txt('remoteCommandStatus','Belum ditemukan command SET_THRESHOLD berstatus APPLIED di device_commands.');
+   return;
+  }
+  const c=rows[0],payload=c.payload||{},response=c.response_payload||{};
+  const raw=response.applied_threshold_c??c.applied_threshold_c??payload.threshold_c??c.threshold_c;
+  const value=Number(raw);
+  if(!Number.isFinite(value)||value<20||value>80)throw new Error('Baris APPLIED terbaru tidak memiliki threshold valid pada payload.threshold_c / response_payload.applied_threshold_c');
+  thresholdSyncedFromCommands=true;
+  persistAppliedThreshold(value);
+  localStorage.setItem('bromoLastAppliedThreshold',String(value));
+  if(c.id)localStorage.setItem('bromoLastThresholdCommandId',String(c.id));
+  const stamp=c.applied_at||c.updated_at||c.created_at||'waktu tidak tersedia';
+  txt('remoteCommandStatus',`Sinkron dari device_commands: ${value} °C — APPLIED terakhir (${stamp}).`);
+ }catch(e){
+  console.warn('[Threshold sync device_commands] failed:',e);
+  txt('remoteCommandStatus','Gagal membaca APPLIED terakhir dari device_commands: '+e.message+'. Periksa izin SELECT/RLS untuk akun login.');
+ }
+}
+$('remoteLogin').onclick=async()=>{await remoteLogin();if(remoteSession?.access_token)await restoreLastAppliedThreshold();};
+$('remoteLogout').onclick=remoteLogout;loadRemoteSession();
+if(remoteSession?.access_token)restoreLastAppliedThreshold();
+const TABLE='sensor_readings';
+const API_URL=`${SUPABASE_URL}/rest/v1/${TABLE}?select=*&device_id=eq.${encodeURIComponent(DEVICE_ID)}&order=created_at.desc&limit=150`;
+let selectedInterval=Number(localStorage.getItem('solarIntervalV5')||1);
+const savedAppliedThreshold=Number(localStorage.getItem('pumpThresholdV5'));
+let pumpThreshold=Number.isFinite(savedAppliedThreshold)&&savedAppliedThreshold>=20&&savedAppliedThreshold<=80?savedAppliedThreshold:38;
+let thresholdSyncedFromCommands=false;
+let timer=null,hist=[],latestRecord=null,cloudLastSuccess=0;
+let batteryEnergyWh=0,lastBatterySample=null;
+$('intervalSelect').value=String(selectedInterval);$('settingsInterval').value=String(selectedInterval);
+$('pumpThresholdInput').value=String(pumpThreshold);$('settingsThreshold').value=String(pumpThreshold);
+$('thresholdText').textContent=pumpThreshold;$('thresholdText2').textContent=pumpThreshold;
+if(remoteSession?.access_token)restoreLastAppliedThreshold();
+function txt(id,v){if($(id))$(id).textContent=v;}
+function num(v){if(v===null||v===undefined||v===''||v==='null')return null;const n=Number(v);return Number.isFinite(n)?n:null;}
+function first(...vals){for(const v of vals){const n=num(v);if(n!==null)return n;}return null;}
+function get(obj,...keys){if(!obj)return undefined;for(const k of keys){if(obj[k]!==undefined)return obj[k];}return undefined;}
+function updateBatteryEnergy(voltage,current,timestamp,reportedWh){
+  if(reportedWh!==null && reportedWh!==undefined){txt('batWh',Number(reportedWh).toFixed(3)+' Wh');return;}
+  const powerW=Math.max(0,Number(voltage||0)*Number(current||0));
+  if(Number.isFinite(powerW)&&Number.isFinite(timestamp)){if(lastBatterySample){const dtHours=Math.max(0,(timestamp-lastBatterySample.timeMs)/3600000);batteryEnergyWh+=((lastBatterySample.powerW+powerW)/2)*dtHours;}lastBatterySample={timeMs:timestamp,powerW};}
+  txt('batWh',batteryEnergyWh.toFixed(3)+' Wh');
+}
+const sensorRegistry=[
+{id:'t1s1',name:'Panel 1 - S1 Permukaan',kind:'temperature'},{id:'t1s2',name:'Panel 1 - S2 Belakang KA',kind:'temperature'},{id:'t1s3',name:'Panel 1 - S3 Belakang KN',kind:'temperature'},{id:'t1s4',name:'Panel 1 - S4 Belakang T',kind:'temperature'},{id:'t1s5',name:'Panel 1 - S5 Belakang KB',kind:'temperature'},{id:'t1s6',name:'Panel 1 - S6 Belakang KNB',kind:'temperature'},
+{id:'t2s1',name:'Panel 2 - S1 Permukaan',kind:'temperature'},{id:'t2s2',name:'Panel 2 - S2 Belakang KA',kind:'temperature'},{id:'t2s3',name:'Panel 2 - S3 Belakang KN',kind:'temperature'},{id:'t2s4',name:'Panel 2 - S4 Belakang T',kind:'temperature'},{id:'t2s5',name:'Panel 2 - S5 Belakang KB',kind:'temperature'},{id:'t2s6',name:'Panel 2 - S6 Belakang KNB',kind:'temperature'},
+{id:'p1v',name:'INA219 - Panel 1 Tegangan',kind:'electrical'},{id:'p1i',name:'INA219 - Panel 1 Arus',kind:'electrical'},{id:'p2v',name:'INA219 - Panel 2 Tegangan',kind:'electrical'},{id:'p2i',name:'INA219 - Panel 2 Arus',kind:'electrical'},{id:'lux',name:'BH1750 - Intensitas Cahaya',kind:'environment'},{id:'tin',name:'MAX6675 - Suhu Inlet',kind:'temperature'},{id:'tout',name:'MAX6675 - Suhu Outlet',kind:'temperature'},{id:'flow',name:'YFS401 - Laju Aliran',kind:'flow'},{id:'batV',name:'Sensor Tegangan Baterai',kind:'electrical'},{id:'ambient',name:'Sensor Suhu Lingkungan',kind:'temperature'}];
+function statusLabel(status){if(status==='connected')return '● TERHUBUNG';if(status==='offline')return '● TIDAK TERHUBUNG';return '● SENSOR ERROR';}
+const sensorHealthGridIds=['sensorHealthGrid'];
+function setSensorStatus(id,status,message=''){const el=document.getElementById('status_'+id);if(el){el.className='sensor-status '+status;el.textContent=statusLabel(status);}sensorHealthGridIds.forEach(gridId=>{const row=document.getElementById('health_'+gridId+'_'+id);if(row){const badge=row.querySelector('.sensor-status');badge.className='sensor-status '+status;badge.textContent=statusLabel(status);const detail=row.querySelector('.health-detail');if(detail)detail.textContent=message||(status==='connected'?'Data diterima':'Periksa sensor/kabel');}});}
+function initSensorHealth(){sensorHealthGridIds.forEach(gridId=>{const grid=document.getElementById(gridId);if(!grid)return;grid.innerHTML=sensorRegistry.map(s=>`<div id="health_${gridId}_${s.id}" style="border:1px solid var(--line);border-radius:8px;padding:8px;background:rgba(255,255,255,.02)"><div style="font-size:10px;font-weight:700;margin-bottom:4px">${s.name}</div><span class="sensor-status offline">${statusLabel('offline')}</span><div class="health-detail" style="font-size:9px;color:var(--muted);margin-top:5px">Menunggu data Supabase</div></div>`).join('');});}
+initSensorHealth();
+function renderGatewayStorage(storage){
+  if(!storage || typeof storage!=='object') return;
+  // Accept common firmware key variants; values must be reported by the ESP32-S3.
+  const capacity=Number(storage.capacity_bytes ?? storage.total_bytes ?? storage.totalBytes);
+  const used=Number(storage.used_bytes ?? storage.usedBytes);
+  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+  const fmt=n=>n>=1048576?(n/1048576).toFixed(2)+' MB':(n/1024).toFixed(1)+' KB';
+  if(Number.isFinite(capacity)&&Number.isFinite(used)&&capacity>0&&used>=0&&used<=capacity){
+    const free=capacity-used,pct=(used/capacity)*100;
+    set('gatewayFlashCapacity',fmt(capacity));set('gatewayFlashUsed',fmt(used));
+    set('gatewayFlashFree',fmt(free));set('gatewayFlashPercent',pct.toFixed(1)+'%');
+    const bar=document.getElementById('gatewayFlashBar');
+    if(bar){bar.style.width=pct+'%';bar.style.background=pct>=95?'var(--red)':pct>=80?'var(--yellow)':'var(--green)';}
+    const state=document.getElementById('gatewayStorageState');
+    if(state){state.textContent=pct>=95?'KRITIS':pct>=90?'PEMBERSIHAN BACKUP':pct>=80?'PERLU DIPANTAU':'NORMAL';state.style.color=pct>=95?'var(--red)':pct>=80?'var(--yellow)':'var(--green)';}
+  }
+  const pending=storage.pending_records ?? storage.queue_files ?? storage.queue_count;
+  const synced=storage.synced_records ?? storage.queue_ok ?? storage.upload_ok;
+  const failed=storage.failed_records ?? storage.queue_fail ?? storage.upload_fail;
+  const confirmed=storage.confirmed_backups;
+  if(pending!==undefined)set('gatewayPendingCount',Number(pending)+' paket');
+  if(synced!==undefined)set('gatewaySyncedCount',Number(synced)+' paket');
+  if(failed!==undefined)set('gatewayFailedCount',Number(failed)+' paket');
+  if(confirmed!==undefined)set('gatewayConfirmedCount',Number(confirmed)+' paket');
+  const fsOK=storage.filesystem_ok;
+  if(fsOK!==undefined){
+    set('gatewayFilesystemStatus',fsOK?'READY':'ERROR');
+    const fsEl=document.getElementById('gatewayFilesystemStatus');
+    if(fsEl)fsEl.style.color=fsOK?'var(--green)':'var(--red)';
+  }
+  if(storage.last_sync_at || storage.last_success_at)set('gatewayLastSync',new Date(storage.last_sync_at||storage.last_success_at).toLocaleString('id-ID'));
+  else if(storage.last_sync_text)set('gatewayLastSync',storage.last_sync_text);
+  set('gatewayStorageUpdated',new Date().toLocaleTimeString('id-ID'));
+  const details=[];
+  if(failed!==undefined)details.push('Gagal: '+Number(failed));
+  if(fsOK===false)details.push('SPIFFS tidak tersedia');
+  if(Number.isFinite(capacity)&&capacity>0){const pct=100*Number(storage.used_bytes ?? storage.usedBytes)/capacity;if(pct>=90)details.push('Ambang 90%: hanya backup .sent yang boleh dibersihkan');else if(pct>=80)details.push('Peringatan kapasitas SPIFFS');if(pct>=95)details.push('Kapasitas kritis');}
+  const msg=storage.message || (details.length?details.join(' · '):'Metadata storage ESP32-S3 diterima.');
+  set('gatewayStorageMessage',msg);
+  const state=document.getElementById('gatewayStorageState');
+  if(state && fsOK===false){
+    state.textContent='FILESYSTEM ERROR';
+    state.style.color='var(--red)';
+  }
+}
+window.renderGatewayStorage=renderGatewayStorage;
+function extractTempArray(payload){let arr=get(payload,'temperature_c','temperatures','temp_c');if(Array.isArray(arr))return arr.map(num);let sensors=get(payload,'sensors');if(Array.isArray(sensors))return sensors.map(x=>num(typeof x==='object'?get(x,'temperature_c','temp_c','value','c'):x));if(sensors&&typeof sensors==='object'){arr=Object.values(sensors).map(x=>num(typeof x==='object'?get(x,'temperature_c','temp_c','value','c'):x));if(arr.length)return arr;}
+  // Fallback: individual temperature keys or panel groups.
+  const groups=[get(payload,'panel1','panel_1','p1'),get(payload,'panel2','panel_2','p2')];let out=[];groups.forEach(g=>{if(Array.isArray(g)){out=out.concat(g.map(x=>num(typeof x==='object'?get(x,'temperature_c','temp_c','temperature','value'):x)));}else if(g&&typeof g==='object'){const t=get(g,'temperatures','temperature_c','sensors');if(Array.isArray(t))out=out.concat(t.map(x=>num(typeof x==='object'?get(x,'temperature_c','temp_c','temperature','value'):x)));}});return out;}
+function normalizeRow(row){const p=row?.payload||{};const p1=get(p,'p1','panel1','panel_1')||{},p2=get(p,'p2','panel2','panel_2')||{},bat=get(p,'battery','b')||{},light=get(p,'light','bh1750')||{},flowObj=get(p,'flow','flow_meter')||{},mx=get(p,'max6675','thermocouple')||{};
+ const temps=extractTempArray(p);const t1=temps.slice(0,6),t2=temps.slice(6,12);const getT=(panel,idx)=>first(panel?.[`s${idx+1}`],panel?.[`t${idx+1}`],panel?.[`temperature_${idx+1}`],Array.isArray(panel?.temperatures)?panel.temperatures[idx]:undefined,Array.isArray(panel?.temperature_c)?panel.temperature_c[idx]:undefined,t1[idx]&&idx<6&&panel===p1?t1[idx]:undefined,t2[idx]&&idx<6&&panel===p2?t2[idx]:undefined);
+ const p1v=first(get(p1,'voltage_v','voltage','v')),p1i=first(get(p1,'current_ma','current_mA'),get(p1,'current_a','current'));const p1iA=p1i!==null&&Math.abs(p1i)>20?p1i/1000:p1i;const p1p=first(get(p1,'power_w','power'),p1v!==null&&p1iA!==null?p1v*p1iA:null);
+ const p2v=first(get(p2,'voltage_v','voltage','v')),p2i=first(get(p2,'current_ma','current_mA'),get(p2,'current_a','current'));const p2iA=p2i!==null&&Math.abs(p2i)>20?p2i/1000:p2i;const p2p=first(get(p2,'power_w','power'),p2v!==null&&p2iA!==null?p2v*p2iA:null);
+ const bv=first(get(bat,'voltage_v','voltage','v'),get(p,'battery_voltage_v','battery_v')),bi=first(get(bat,'current_ma','current_mA'),get(bat,'current_a','current'));const biA=bi!==null&&Math.abs(bi)>20?bi/1000:bi;const bp=first(get(bat,'power_w','power'),bv!==null&&biA!==null?bv*biA:null);
+ const lux=first(get(light,'lux','light_lux'),get(p,'lux','light_lux'));const irradiance=first(get(light,'estimated_irradiance_wm2','irradiance_w_m2','irradiance'),get(p,'irradiance_w_m2'),lux!==null?lux/120:null);
+ const tin=first(get(mx,'in_c','inlet_c','input_c','in'),get(p,'tin','temp_in_c'));const tout=first(get(mx,'out_c','outlet_c','output_c','out'),get(p,'tout','temp_out_c'));
+ const flow=first(get(flowObj,'rate_l_min','l_min','flow_l_min','flow_rate_l_min','rate'),get(p,'flow_l_min'),get(p,'flow_rate'));
+  const ambientValid=get(p,'ambient_temp_valid');
+  const ambient=ambientValid===false?null:first(get(p,'ambient_temp_c','ambient_c','ambient_temperature_c'),temps.length>12?temps[12]:null);
+ const time=new Date(row.recorded_at||row.created_at||Date.now());return {time,lux,irradiance,ambient,p1front:t1[0]??getT(p1,0),p1backs:t1.slice(1,6),p1back:t1.slice(1,6).filter(x=>x!==null).length?t1.slice(1,6).filter(x=>x!==null).reduce((a,b)=>a+b,0)/t1.slice(1,6).filter(x=>x!==null).length:null,p2front:t2[0]??getT(p2,0),backs:t2.slice(1,6),p1v,p1i:p1iA,p1p,p2v,p2i:p2iA,p2p,tin,tout,flow,sysv:bv,sysi:biA,sysp:bp,batWh:first(get(bat,'energy_wh','energy_Wh')),pumpOn:get(p,'pump_on','pump'),pumpThresholdOn:first(get(p,'threshold_c','pump_threshold_c','pump_threshold_on_c')),temps,t1,t2,payload:p};}
+function setValue(id,val,unit='',digits=1){txt(id,val===null||val===undefined?'—':Number(val).toFixed(digits)+unit);}
+function heatColor(temp){
+ const detailedRamp=[
+  {t:0,c:[0,48,150]},
+  {t:10,c:[0,130,220]},
+  {t:20,c:[0,205,190]},
+  {t:25,c:[70,200,105]},
+  {t:28,c:[120,207,73]},
+  {t:29,c:[157,215,58]},
+  {t:30,c:[190,222,49]},
+  {t:31,c:[220,231,55]},
+  {t:32,c:[241,237,75]},
+  {t:33,c:[255,241,91]},
+  {t:34,c:[255,235,73]},
+  {t:35,c:[255,226,55]},
+  {t:36,c:[255,213,39]},
+  {t:37,c:[255,196,30]},
+  {t:38,c:[255,174,27]},
+  {t:39,c:[255,151,26]},
+  {t:40,c:[255,126,25]},
+  {t:45,c:[244,80,28]},
+  {t:52,c:[218,38,31]},
+  {t:60,c:[150,10,38]}
+ ];
+ const v=Math.max(0,Math.min(60,Number(temp)));
+ let a=detailedRamp[0],b=detailedRamp[detailedRamp.length-1];
+ for(let i=0;i<detailedRamp.length-1;i++){
+  if(v>=detailedRamp[i].t&&v<=detailedRamp[i+1].t){a=detailedRamp[i];b=detailedRamp[i+1];break;}
+ }
+ const f=(v-a.t)/(b.t-a.t||1);
+ const rgb=a.c.map((x,i)=>Math.round(x+(b.c[i]-x)*f));
+ return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+}
+function renderPanelHeatmap(panel,values){
+ const layer=$(panel==='p1'?'heatmapP1':'heatmapP2');
+ if(!layer)return;
+ const points=[
+  {x:.20,y:.20},{x:.80,y:.20},{x:.50,y:.48},{x:.24,y:.78},{x:.76,y:.78}
+ ];
+ const vals=values.map(v=>v===null||v===undefined||!Number.isFinite(Number(v))?null:Number(v));
+ const valid=vals.map((v,i)=>v===null?null:{...points[i],v}).filter(Boolean);
+ if(!valid.length){
+  layer.classList.add('waiting');
+  layer.classList.remove('partial');
+  layer.title='Menunggu data suhu S2–S6';
+  const old=layer.querySelector('canvas'); if(old)old.remove();
+  layer.style.backgroundImage='linear-gradient(135deg,#071b38,#0a2a50)';
+  return;
+ }
+
+ let canvas=layer.querySelector('canvas');
+ if(!canvas){
+  canvas=document.createElement('canvas');
+  canvas.className='thermal-contour-canvas';
+  canvas.setAttribute('aria-label','Interpolasi distribusi suhu dan garis kontur');
+  layer.appendChild(canvas);
+ }
+ const W=220,H=100;
+ canvas.width=W; canvas.height=H;
+ const ctx=canvas.getContext('2d');
+ const grid=new Float32Array(W*H);
+ const maxT=Math.max(...valid.map(p=>p.v));
+ const minT=Math.min(...valid.map(p=>p.v));
+ const power=2.15;
+
+ // Inverse-distance weighting creates a continuous estimated temperature field.
+ for(let y=0;y<H;y++){
+  for(let x=0;x<W;x++){
+   const nx=x/(W-1),ny=y/(H-1);
+   let sum=0,weight=0;
+   for(const p of valid){
+    const dx=(nx-p.x)*1.0,dy=(ny-p.y)*0.72;
+    const d2=dx*dx+dy*dy;
+    if(d2<0.000025){sum=p.v;weight=1;break;}
+    const w=1/Math.pow(d2,power/2);
+    sum+=p.v*w;weight+=w;
+   }
+   grid[y*W+x]=sum/weight;
+  }
+ }
+
+ // Paint smooth raster colors using the existing 1°C palette.
+ const img=ctx.createImageData(W,H);
+ for(let i=0;i<grid.length;i++){
+  const rgb=heatColor(grid[i]).match(/\d+/g).map(Number);
+  const j=i*4;img.data[j]=rgb[0];img.data[j+1]=rgb[1];img.data[j+2]=rgb[2];img.data[j+3]=255;
+ }
+ ctx.putImageData(img,0,0);
+
+ // Marching-squares isolines: white contour curves at 1°C intervals.
+ // Every 2°C line is slightly stronger for readability.
+ if(maxT-minT>=0.35){
+  const first=Math.ceil(minT);
+  const last=Math.floor(maxT);
+  for(let level=first;level<=last;level+=1){
+   ctx.beginPath();
+   for(let y=0;y<H-1;y++){
+    for(let x=0;x<W-1;x++){
+     const a=grid[y*W+x],b=grid[y*W+x+1],c=grid[(y+1)*W+x+1],d=grid[(y+1)*W+x];
+     const edges=[];
+     const cross=(v1,v2,x1,y1,x2,y2)=>{
+      if((v1<level&&v2>=level)||(v2<level&&v1>=level)){
+       const t=(level-v1)/(v2-v1);
+       edges.push([x1+(x2-x1)*t,y1+(y2-y1)*t]);
+      }
+     };
+     cross(a,b,x,y,x+1,y);
+     cross(b,c,x+1,y,x+1,y+1);
+     cross(c,d,x+1,y+1,x,y+1);
+     cross(d,a,x,y+1,x,y);
+     if(edges.length===2){
+      ctx.moveTo(edges[0][0],edges[0][1]);ctx.lineTo(edges[1][0],edges[1][1]);
+     }else if(edges.length===4){
+      const center=(a+b+c+d)/4;
+      const pairs=center>=level?[[0,1],[2,3]]:[[0,3],[1,2]];
+      for(const pair of pairs){ctx.moveTo(edges[pair[0]][0],edges[pair[0]][1]);ctx.lineTo(edges[pair[1]][0],edges[pair[1]][1]);}
+     }
+    }
+   }
+   ctx.strokeStyle=level%2===0?'rgba(255,255,255,.66)':'rgba(255,255,255,.34)';
+   ctx.lineWidth=level%2===0?0.8:0.48;
+   ctx.stroke();
+  }
+ }
+
+ layer.classList.remove('waiting');
+ layer.classList.toggle('partial',valid.length<5);
+ layer.style.backgroundImage='none';
+ layer.title=`Interpolasi IDW · ${valid.length}/5 sensor valid · ${vals.map((v,i)=>`S${i+2}: ${v===null?'offline':v.toFixed(1)+' °C'}`).join(' | ')}`;
+}
+function applySample(s){const valid=(v)=>v!==null&&v!==undefined&&Number.isFinite(Number(v));if(s.payload?.storage)renderGatewayStorage(s.payload.storage);
+ const sensorValues=[s.t1?.[0],...s.t1?.slice(1,6)||[],s.t2?.[0],...s.t2?.slice(1,6)||[]];sensorRegistry.forEach((r,i)=>{let value;if(i<12)value=sensorValues[i];else if(r.id==='p1v')value=s.p1v;else if(r.id==='p1i')value=s.p1v;else if(r.id==='p2v')value=s.p2v;else if(r.id==='p2i')value=s.p2v;else if(r.id==='lux')value=s.lux;else if(r.id==='tin')value=s.tin;else if(r.id==='tout')value=s.tout;else if(r.id==='flow')value=s.flow;else if(r.id==='batV')value=s.sysv;else value=s.ambient;setSensorStatus(r.id,valid(value)?'connected':'offline',valid(value)?'Data telemetry diterima':'Nilai sensor tidak tersedia/null');});
+ setValue('lux',s.lux,' lx',0);setValue('luxCenter',s.lux,' lx',0);setValue('irradiance',s.irradiance,' W/m²',2);setValue('irradianceCenter',s.irradiance,' W/m²',2);setValue('ambient',s.ambient,' °C',1);setValue('flow',s.flow,' L/min',2);setValue('flow2',s.flow,' L/min',2);setValue('sysP',s.sysp,' W',1);setValue('batV',s.sysv,' V',2);setValue('batI',s.sysi,' A',2);updateBatteryEnergy(s.sysv,s.sysi,s.time.getTime(),s.batWh);
+ setValue('p1front',s.p1front,' °C');setValue('t1s1',s.p1front,' °C');s.p1backs.forEach((v,i)=>{setValue('p1b'+(i+1),v,' °C');setValue('t1s'+(i+2),v,' °C');});setValue('sumP1Front',s.p1front,' °C');setValue('sumP1Back',s.p1back,' °C');setValue('sumP1Max',[s.p1front,...s.p1backs].filter(valid).length?Math.max(...[s.p1front,...s.p1backs].filter(valid)):null,' °C');
+ setValue('p2front',s.p2front,' °C');setValue('t2s1',s.p2front,' °C');s.backs.forEach((v,i)=>{setValue('p2b'+(i+1),v,' °C');setValue('t2s'+(i+2),v,' °C');});renderPanelHeatmap('p1',s.p1backs);renderPanelHeatmap('p2',s.backs);setValue('sumP2Front',s.p2front,' °C');setValue('sumP2Back',s.backs.filter(valid).length?s.backs.filter(valid).reduce((a,b)=>a+b,0)/s.backs.filter(valid).length:null,' °C');setValue('sumP2Max',[s.p2front,...s.backs].filter(valid).length?Math.max(...[s.p2front,...s.backs].filter(valid)):null,' °C');
+ // Tegangan dan arus berasal dari modul INA219 yang sama.
+ // Status arus mengikuti status koneksi modul berdasarkan pembacaan tegangan.
+ const p1InaStatus=valid(s.p1v)?'connected':'offline';
+ const p2InaStatus=valid(s.p2v)?'connected':'offline';
+ setSensorStatus('p1i',p1InaStatus,valid(s.p1v)?'Modul INA219 Panel 1 terdeteksi melalui pembacaan tegangan':'Modul INA219 Panel 1 tidak terdeteksi');
+ setSensorStatus('p2i',p2InaStatus,valid(s.p2v)?'Modul INA219 Panel 2 terdeteksi melalui pembacaan tegangan':'Modul INA219 Panel 2 tidak terdeteksi');
+ setValue('p1v',s.p1v,' V',2);setValue('p1i',s.p1i,' A',2);setValue('p1p',s.p1p,' W',1);setValue('p2v',s.p2v,' V',2);setValue('p2i',s.p2i,' A',2);setValue('p2p',s.p2p,' W',1);setValue('tin',s.tin,' °C');setValue('tout',s.tout,' °C');setValue('dt',s.tin!==null&&s.tout!==null?s.tout-s.tin:null,' °C');txt('lastUpdate',s.time.toLocaleString('id-ID'));
+ if(!thresholdSyncedFromCommands&&s.pumpThresholdOn!==null&&s.pumpThresholdOn!==undefined){
+  // Pico telemetry is only a fallback until the authoritative APPLIED row is fetched.
+  persistAppliedThreshold(s.pumpThresholdOn);
+ }else{
+  updateThresholdDisplay(pumpThreshold);
+ }const allTemps=[s.p1front,...s.p1backs,s.p2front,...s.backs].filter(valid);const on=s.pumpOn===true || (s.pumpOn!==false&&allTemps.length>0&&Math.max(...allTemps)>=pumpThreshold);$('pumpStatus').textContent=on?'● MENYALA':'● MATI';$('pumpStatus').style.color=on?'var(--green)':'var(--red)';}
+async function fetchTelemetry(){try{const res=await fetch(API_URL,{headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${SUPABASE_KEY}`},cache:'no-store'});if(!res.ok)throw new Error(`Supabase HTTP ${res.status}`);const rows=await res.json();if(!Array.isArray(rows)||!rows.length)throw new Error('Belum ada record telemetry');const sorted=rows.slice().sort((a,b)=>new Date(a.recorded_at||a.created_at)-new Date(b.recorded_at||b.created_at));const mapped=sorted.map(normalizeRow);hist=mapped.filter((x,i)=>i===0||x.time-mapped[i-1].time>=selectedInterval*60000).slice(-150);latestRecord=rows[0];const s=normalizeRow(rows[0]);applySample(s);cloudLastSuccess=Date.now();const age=Date.now()-s.time.getTime();const online=age<90000;const deviceStatus=$('deviceStatus');if(deviceStatus)deviceStatus.textContent=online?'ONLINE':'OFFLINE';document.querySelectorAll('.device-panel-status').forEach(el=>el.textContent=online?'● ONLINE':'● OFFLINE');const dot=document.querySelector('.status-dot');if(dot)dot.style.background=online?'var(--green)':'var(--red)';const status=document.querySelector('.status');if(status)status.innerHTML=`<span class="status-dot" style="background:${online?'var(--green)':'var(--red)'}"></span>${online?'ONLINE':'OFFLINE'}`;renderHistory();drawAll();}catch(err){console.warn('Supabase telemetry:',err);if(!cloudLastSuccess){sensorRegistry.forEach(r=>setSensorStatus(r.id,'offline','Gagal mengambil data Supabase'));}const status=document.querySelector('.status');if(status)status.innerHTML='<span class="status-dot" style="background:var(--red)"></span>OFFLINE';}}
+
+// Supabase Realtime: listen for new rows; REST polling remains the fallback.
+let realtimeClient=null,realtimeChannel=null,realtimeReady=false;
+function handleRealtimeRow(row){
+ if(!row||row.device_id!==DEVICE_ID)return;
+ const s=normalizeRow(row);
+ latestRecord=row;applySample(s);
+ cloudLastSuccess=Date.now();
+ const online=(Date.now()-s.time.getTime())<90000;
+ if($('deviceStatus'))$('deviceStatus').textContent=online?'ONLINE':'OFFLINE';
+ document.querySelectorAll('.device-panel-status').forEach(el=>el.textContent=online?'● ONLINE':'● OFFLINE');
+ const status=document.querySelector('.status');
+ if(status)status.innerHTML=`<span class="status-dot" style="background:${online?'var(--green)':'var(--red)'}"></span>${online?'ONLINE':'OFFLINE'}`;
+ txt('lastUpdate',s.time.toLocaleString('id-ID'));
+ hist.push(s);if(hist.length>150)hist=hist.slice(-150);
+ renderHistory();drawAll();
+}
+async function startRealtime(){
+ try{
+  if(!window.supabase?.createClient)return;
+  realtimeClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  realtimeChannel=realtimeClient.channel('bromo-sensor-readings')
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:TABLE,filter:`device_id=eq.${DEVICE_ID}`},payload=>handleRealtimeRow(payload.new))
+   .subscribe(state=>{
+    if(state==='SUBSCRIBED'){realtimeReady=true;console.info('[Realtime] Supabase subscribed');}
+    if(state==='CHANNEL_ERROR'||state==='TIMED_OUT'||state==='CLOSED'){realtimeReady=false;console.warn('[Realtime] state:',state);}
+   });
+ }catch(e){realtimeReady=false;console.warn('[Realtime] initialization failed:',e);}
+}
+
+function refresh(){fetchTelemetry();}
+function applyInterval(v){selectedInterval=Number(v);localStorage.setItem('solarIntervalV5',selectedInterval);$('intervalSelect').value=selectedInterval;$('settingsInterval').value=selectedInterval;refresh();}
+$('intervalSelect').onchange=e=>applyInterval(e.target.value);$('settingsInterval').onchange=e=>applyInterval(e.target.value);
+function saveThreshold(v){const next=Number(v);if(!Number.isFinite(next)||next<20||next>80){alert('Batas suhu remote harus 20–80 °C.');return false;}updateThresholdDisplay(next);return true;}
+$('quickSave').onclick=async()=>{if(saveThreshold($('pumpThresholdInput').value)){await sendRemoteThreshold(pumpThreshold);}};
+$('saveBtn').onclick=async()=>{if(saveThreshold($('settingsThreshold').value)){await sendRemoteThreshold(pumpThreshold);}};
+function renderHistory(){const rows=hist.slice(-20).reverse();$('historyBody').innerHTML=rows.map(s=>{const avg=s.backs.filter(x=>x!==null&&x!==undefined).length?s.backs.filter(x=>x!==null&&x!==undefined).reduce((a,b)=>a+b,0)/s.backs.filter(x=>x!==null&&x!==undefined).length:null;const f=(v,d=1)=>v===null||v===undefined?'—':Number(v).toFixed(d);return `<tr><td>${s.time.toLocaleTimeString('id-ID')}</td><td>${f(s.lux,0)}</td><td>${f(s.p1front)}</td><td>${f(s.p1back)}</td><td>${f(s.p1v,2)}</td><td>${f(s.p1i,2)}</td><td>${f(s.p1p)}</td><td>${f(s.p2front)}</td><td>${f(avg)}</td><td>${f(s.p2v,2)}</td><td>${f(s.p2i,2)}</td><td>${f(s.p2p)}</td><td>${f(s.flow,2)}</td><td>${f(s.tin)}</td><td>${f(s.tout)}</td><td>${f(s.sysp)}</td></tr>`}).join('');}
+function css(n){return getComputedStyle(document.body).getPropertyValue(n).trim();}
+function drawLine(canvas,series,count=35){if(!canvas||canvas.offsetParent===null)return;const dpr=window.devicePixelRatio||1,r=canvas.getBoundingClientRect(),ctx=canvas.getContext('2d');canvas.width=r.width*dpr;canvas.height=r.height*dpr;ctx.scale(dpr,dpr);const w=r.width,h=r.height,p={l:37,r:8,t:10,b:22},iw=w-p.l-p.r,ih=h-p.t-p.b,all=series.flatMap(s=>s.values.slice(-count)).filter(v=>Number.isFinite(v));if(!all.length){ctx.clearRect(0,0,w,h);ctx.fillStyle=css('--muted');ctx.font='12px system-ui';ctx.fillText('Menunggu data Supabase…',p.l,h/2);return;}let mn=Math.min(...all),mx=Math.max(...all);if(mx===mn)mx=mn+1;mn-=2;mx+=2;ctx.clearRect(0,0,w,h);ctx.font='9px system-ui';ctx.strokeStyle=css('--line');ctx.fillStyle=css('--muted');for(let i=0;i<5;i++){let y=p.t+ih*i/4;ctx.beginPath();ctx.moveTo(p.l,y);ctx.lineTo(w-p.r,y);ctx.stroke();ctx.fillText((mx-(mx-mn)*i/4).toFixed(0),3,y+3);}series.forEach(s=>{let vals=s.values.slice(-count).filter(v=>Number.isFinite(v));if(!vals.length)return;ctx.strokeStyle=s.color;ctx.lineWidth=2;ctx.beginPath();vals.forEach((v,i)=>{let x=p.l+iw*i/Math.max(vals.length-1,1),y=p.t+ih*(1-(v-mn)/(mx-mn));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();});}
+function drawAll(){const light=document.body.classList.contains('light');const blue=light?'#155eaa':'#42adff',orange=light?'#b94b08':'#ff822d',red=light?'#b42318':'#ff4b4b';drawLine($('powerChart'),[{values:hist.map(x=>x.p2p),color:blue},{values:hist.map(x=>x.p1p),color:orange}]);drawLine($('surfaceChart'),[{values:hist.map(x=>x.p2front),color:blue},{values:hist.map(x=>x.p1front),color:orange}]);drawLine($('collectorChart'),[{values:hist.map(x=>x.tin),color:blue},{values:hist.map(x=>x.tout),color:red}]);drawLine($('historyChart'),[{values:hist.map(x=>x.p2p),color:blue},{values:hist.map(x=>x.p1p),color:orange}],60);}
+window.addEventListener('resize',drawAll);
+$('csvBtn').onclick=()=>{const head=['time','lux','ambient','p1_front','p1_back1','p1_back2','p1_back3','p1_back4','p1_back5','p1_v','p1_i','p1_w','p2_front','p2_back1','p2_back2','p2_back3','p2_back4','p2_back5','p2_v','p2_i','p2_w','flow','tin','tout','battery_v','battery_i','battery_power_w','battery_energy_wh'];const rows=hist.map(s=>[s.time.toISOString(),s.lux,s.ambient,s.p1front,...s.p1backs,s.p1v,s.p1i,s.p1p,s.p2front,...s.backs,s.p2v,s.p2i,s.p2p,s.flow,s.tin,s.tout,s.sysv,s.sysi,s.sysp,s.batWh]);const blob=new Blob([[head,...rows].map(r=>r.join(',')).join('\\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='solar_monitoring_history.csv';a.click();URL.revokeObjectURL(a.href);};
+refresh();startRealtime();timer=setInterval(refresh,30000);renderHistory();drawAll();
+</script>
+</body>
+</html>
